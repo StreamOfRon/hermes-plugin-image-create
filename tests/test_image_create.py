@@ -103,7 +103,19 @@ def test__resolve_provider_defaults_and_env(monkeypatch):
     resolved3 = _resolve_provider({"provider": ""})
     assert resolved3["provider"] == "openrouter"
 
-    # openrouter without env key -> api_key None
+def test__resolve_provider_fallback_none_provider(monkeypatch):
+    from plugin.tools import _resolve_provider
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    resolved = _resolve_provider({"provider": None})
+    assert resolved["provider"] == "openrouter"
+    assert resolved["base_url"] == "https://openrouter.ai/api/v1"
+
+
+def test__resolve_provider_empty_config_falls_back(monkeypatch):
+    from plugin.tools import _resolve_provider
+
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    resolved4 = _resolve_provider({})
-    assert resolved4["api_key"] is None
+    resolved = _resolve_provider({})
+    assert resolved["provider"] == "openrouter"
+    assert resolved["api_key"] is None
