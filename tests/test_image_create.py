@@ -99,9 +99,7 @@ def test__resolve_provider_defaults_and_env(monkeypatch):
     assert resolved2["model"] == "m1"
     assert resolved2["base_url"] == "https://x/"
 
-    # invalid provider falls back
-    resolved3 = _resolve_provider({"provider": ""})
-    assert resolved3["provider"] == "openrouter"
+    # invalid provider falls back (checked in separate test)
 
 def test__resolve_provider_fallback_none_provider(monkeypatch):
     from plugin.tools import _resolve_provider
