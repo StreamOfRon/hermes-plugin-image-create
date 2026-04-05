@@ -127,3 +127,116 @@ def test__resolve_provider_empty_config_falls_back(monkeypatch):
     resolved = _resolve_provider({})
     assert resolved["provider"] == "openrouter"
     assert resolved["api_key"] is None
+
+
+# --- Task 6: Tests for _save_base64_image and _upscale_image ---
+
+
+def valid_png_data_url():
+    # Minimal 1x1 black PNG base64 data URL
+    return (
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVQ"
+        "ImWNgYAAAAAMAAWgmWQ0AAAAAElFTkSuQmCC"
+    )
+
+
+def make_png_bytes(size=(10, 10), color=(0, 0, 0)):
+    try:
+        from PIL import Image
+        import io
+
+        img = Image.new("RGB", size, color)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
+    except Exception:
+        import pytest
+        pytest.skip("Pillow not available for building in-memory images")
+
+
+def test_save_base64_succeeds_and_handles_invalid(tmp_path):
+    import plugin.tools as tools_mod
+    importlib.reload(tools_mod)
+
+    save_fn = getattr(tools_mod, "_save_base64_image", None)
+    assert save_fn is not None, "_save_base64_image not implemented yet"
+
+    outdir = tmp_path / "out"
+    data_url = valid_png_data_url()
+
+    # should create directory and return a path
+    result = save_fn(data_url, outdir)
+    assert result is not None
+    p = Path(result)
+    # result may be relative; ensure file exists under outdir
+    saved = outdir / p
+    assert saved.exists()
+    assert saved.suffix == ".png"
+
+    # invalid base64 should return None
+    assert save_fn("data:image/png;base64,not-base64!", outdir) is None
+
+
+def test_upscale_image_download_and_missing_pillow(tmp_path, monkeypatch):
+    import plugin.tools as tools_mod
+    importlib.reload(tools_mod)
+
+    up_fn = getattr(tools_mod, "_upscale_image", None)
+    assert up_fn is not None, "_upscale_image not implemented yet"
+
+    outdir = tmp_path / "scaled"
+
+    # Prepare a small PNG (5x5) served by fake requests.get
+    png_bytes = make_png_bytes(size=(5, 5))
+
+    class FakeResp:
+        def __init__(self, content, status_code=200):
+            self.content = content
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if not (200 <= self.status_code < 300):
+                raise Exception("bad response")
+
+    def fake_get(url, timeout=30):
+        return FakeResp(png_bytes)
+
+    import requests
+    monkeypatch.setattr(requests, 'get', fake_get, raising=False)
+
+    # Upscale to larger size -> should save and return path
+    res = up_fn("https://img.example/1.png", max_width=100, max_height=100, output_dir=outdir)
+    assert res is not None
+    saved = outdir / Path(res)
+    assert saved.exists()
+    assert saved.suffix == ".png"
+
+    # When image already >= target size, function should return None.
+    # Make fake_get return a large image
+    large_png = make_png_bytes(size=(200, 200))
+
+    def fake_get_large(url, timeout=30):
+        return FakeResp(large_png)
+
+    monkeypatch.setattr(requests, 'get', fake_get_large, raising=False)
+    assert up_fn("https://img.example/large.png", max_width=100, max_height=100, output_dir=outdir) is None
+
+    # Simulate download failure
+    def fake_get_fail(url, timeout=30):
+        raise Exception("network")
+
+    monkeypatch.setattr(requests, 'get', fake_get_fail, raising=False)
+    assert up_fn("https://img.example/bad.png", max_width=100, max_height=100, output_dir=outdir) is None
+
+    # Simulate missing Pillow by removing PIL from sys.modules
+    import sys
+
+    orig_pil = sys.modules.pop("PIL", None)
+    orig_pil_image = sys.modules.pop("PIL.Image", None)
+    try:
+        assert up_fn("https://img.example/1.png", max_width=100, max_height=100, output_dir=outdir) is None
+    finally:
+        if orig_pil is not None:
+            sys.modules["PIL"] = orig_pil
+        if orig_pil_image is not None:
+            sys.modules["PIL.Image"] = orig_pil_image
