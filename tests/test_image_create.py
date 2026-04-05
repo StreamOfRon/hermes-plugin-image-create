@@ -155,6 +155,7 @@ def make_png_bytes(size=(10, 10), color=(0, 0, 0)):
 
 
 def test_save_base64_succeeds_and_handles_invalid(tmp_path):
+    import importlib
     import plugin.tools as tools_mod
     importlib.reload(tools_mod)
 
@@ -178,6 +179,7 @@ def test_save_base64_succeeds_and_handles_invalid(tmp_path):
 
 
 def test_upscale_image_download_and_missing_pillow(tmp_path, monkeypatch):
+    import importlib
     import plugin.tools as tools_mod
     importlib.reload(tools_mod)
 
