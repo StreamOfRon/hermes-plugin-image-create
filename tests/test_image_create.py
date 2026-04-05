@@ -101,6 +101,16 @@ def test__resolve_provider_defaults_and_env(monkeypatch):
 
     # invalid provider falls back (checked in separate test)
 
+
+def test__resolve_provider_invalid_provider(monkeypatch):
+    from plugin.tools import _resolve_provider
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    resolved = _resolve_provider({"provider": ""})
+    assert resolved["provider"] == "openrouter"
+    assert resolved["base_url"] == "https://openrouter.ai/api/v1"
+    assert resolved["api_key"] == "or-key"
+
 def test__resolve_provider_fallback_none_provider(monkeypatch):
     from plugin.tools import _resolve_provider
 
